@@ -157,6 +157,135 @@ ASSET_TABLES: dict[str, dict[str, Any]] = {
         "type_col": None,
         "type_table": None,
     },
+    "phone": {
+        "table": "glpi_phones",
+        "itemtype": "Phone",
+        "cols": "id, entities_id, name, serial, otherserial, number_line, brand, contact, contact_num, users_id, users_id_tech, states_id, locations_id, manufacturers_id, phonemodels_id, phonetypes_id, comment, date_mod",
+        "has_serial": True,
+        "has_state": True,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "has_contact": True,
+        "model_col": "phonemodels_id",
+        "model_table": "glpi_phonemodels",
+        "type_col": "phonetypes_id",
+        "type_table": "glpi_phonetypes",
+    },
+    "cartridgeitem": {
+        "table": "glpi_cartridgeitems",
+        "itemtype": "CartridgeItem",
+        "cols": "id, entities_id, name, ref, alarm_threshold, stock_target, users_id, users_id_tech, locations_id, manufacturers_id, cartridgeitemtypes_id, comment, date_mod",
+        "has_serial": False,
+        "has_state": False,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": "cartridgeitemtypes_id",
+        "type_table": "glpi_cartridgeitemtypes",
+    },
+    "consumableitem": {
+        "table": "glpi_consumableitems",
+        "itemtype": "ConsumableItem",
+        "cols": "id, entities_id, name, ref, otherserial, alarm_threshold, stock_target, users_id, users_id_tech, locations_id, manufacturers_id, consumableitemtypes_id, comment, date_mod",
+        "has_serial": False,
+        "has_state": False,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": "consumableitemtypes_id",
+        "type_table": "glpi_consumableitemtypes",
+    },
+    "enclosure": {
+        "table": "glpi_enclosures",
+        "itemtype": "Enclosure",
+        "cols": "id, entities_id, name, serial, otherserial, orientation, power_supplies, users_id, users_id_tech, states_id, locations_id, manufacturers_id, enclosuremodels_id, comment, date_mod",
+        "has_serial": True,
+        "has_state": True,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "model_col": "enclosuremodels_id",
+        "model_table": "glpi_enclosuremodels",
+        "type_col": None,
+        "type_table": None,
+    },
+    "passivedcequipment": {
+        "table": "glpi_passivedcequipments",
+        "itemtype": "PassiveDCEquipment",
+        "cols": "id, entities_id, name, serial, otherserial, users_id, users_id_tech, states_id, locations_id, manufacturers_id, passivedcequipmentmodels_id, passivedcequipmenttypes_id, comment, date_mod",
+        "has_serial": True,
+        "has_state": True,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "model_col": "passivedcequipmentmodels_id",
+        "model_table": "glpi_passivedcequipmentmodels",
+        "type_col": "passivedcequipmenttypes_id",
+        "type_table": "glpi_passivedcequipmenttypes",
+    },
+    "cable": {
+        "table": "glpi_cables",
+        "itemtype": "Cable",
+        "cols": "id, entities_id, name, otherserial, color, itemtype_endpoint_a, items_id_endpoint_a, itemtype_endpoint_b, items_id_endpoint_b, users_id, users_id_tech, states_id, cabletypes_id, comment, date_mod",
+        "has_serial": False,
+        "has_state": True,
+        "has_location": False,
+        "has_mfg": False,
+        "has_tech": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": "cabletypes_id",
+        "type_table": "glpi_cabletypes",
+    },
+    "unmanaged": {
+        "table": "glpi_unmanageds",
+        "itemtype": "Unmanaged",
+        "cols": "id, entities_id, name, serial, otherserial, ip, contact, contact_num, users_id, users_id_tech, states_id, locations_id, manufacturers_id, comment, date_mod",
+        "has_serial": True,
+        "has_state": True,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "has_contact": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": None,
+        "type_table": None,
+    },
+    "cluster": {
+        "table": "glpi_clusters",
+        "itemtype": "Cluster",
+        "cols": "id, entities_id, name, uuid, version, users_id, users_id_tech, states_id, clustertypes_id, comment, date_mod",
+        "has_serial": False,
+        "has_state": True,
+        "has_location": False,
+        "has_mfg": False,
+        "has_tech": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": "clustertypes_id",
+        "type_table": "glpi_clustertypes",
+    },
+    "appliance": {
+        "table": "glpi_appliances",
+        "itemtype": "Appliance",
+        "cols": "id, entities_id, name, serial, otherserial, contact, contact_num, users_id, users_id_tech, states_id, locations_id, manufacturers_id, appliancetypes_id, applianceenvironments_id, comment, date_mod",
+        "has_serial": True,
+        "has_state": True,
+        "has_location": True,
+        "has_mfg": True,
+        "has_tech": True,
+        "has_contact": True,
+        "model_col": None,
+        "model_table": None,
+        "type_col": "appliancetypes_id",
+        "type_table": "glpi_appliancetypes",
+    },
 }
 
 METADATA_TABLES = {
@@ -172,6 +301,17 @@ METADATA_TABLES = {
     "printermodels": ("glpi_printermodels", "id, name, product_number"),
     "printertypes": ("glpi_printertypes", "id, name"),
     "peripheraltypes": ("glpi_peripheraltypes", "id, name"),
+    "phonemodels": ("glpi_phonemodels", "id, name, product_number"),
+    "phonetypes": ("glpi_phonetypes", "id, name"),
+    "cartridgeitemtypes": ("glpi_cartridgeitemtypes", "id, name"),
+    "consumableitemtypes": ("glpi_consumableitemtypes", "id, name"),
+    "enclosuremodels": ("glpi_enclosuremodels", "id, name, product_number"),
+    "passivedcequipmentmodels": ("glpi_passivedcequipmentmodels", "id, name, product_number"),
+    "passivedcequipmenttypes": ("glpi_passivedcequipmenttypes", "id, name"),
+    "cabletypes": ("glpi_cabletypes", "id, name"),
+    "clustertypes": ("glpi_clustertypes", "id, name"),
+    "appliancetypes": ("glpi_appliancetypes", "id, name"),
+    "applianceenvironments": ("glpi_applianceenvironments", "id, name"),
 }
 
 
@@ -214,7 +354,9 @@ def search_assets(
     table = meta["table"]
     limit = max(1, min(int(limit), 100))
 
-    where = ["a.is_deleted = 0", "a.is_template = 0"]
+    where = ["a.is_deleted = 0"]
+    if key not in ("cartridgeitem", "consumableitem", "unmanaged", "cluster", "appliance"):
+        where.append("a.is_template = 0")
     params: list[Any] = []
 
     if search:
@@ -343,6 +485,40 @@ def get_asset(asset_type: str, asset_id: int, **_kwargs: Any) -> dict[str, Any]:
         "WHERE itemtype = %s AND items_id = %s AND is_deleted = 0",
         (itemtype, aid),
     )
+    groups = db.query_all(
+        "SELECT gi.id, gi.groups_id, g.name AS group_name, gi.type "
+        "FROM glpi_groups_items gi LEFT JOIN glpi_groups g ON g.id = gi.groups_id "
+        "WHERE gi.itemtype = %s AND gi.items_id = %s",
+        (itemtype, aid),
+    )
+    contracts = db.query_all(
+        "SELECT c.id AS contract_id, c.name, c.num, c.begin_date, c.duration "
+        "FROM glpi_contracts_items ci INNER JOIN glpi_contracts c ON c.id = ci.contracts_id "
+        "WHERE ci.itemtype = %s AND ci.items_id = %s AND c.is_deleted = 0",
+        (itemtype, aid),
+    )
+    virtual_machines = db.query_all(
+        "SELECT vm.id, vm.name, vm.vcpu, vm.ram, vms.name AS state, vmsys.name AS system_name "
+        "FROM glpi_itemvirtualmachines vm "
+        "LEFT JOIN glpi_virtualmachinestates vms ON vms.id = vm.virtualmachinestates_id "
+        "LEFT JOIN glpi_virtualmachinesystems vmsys ON vmsys.id = vm.virtualmachinesystems_id "
+        "WHERE vm.itemtype = %s AND vm.items_id = %s AND vm.is_deleted = 0",
+        (itemtype, aid),
+    )
+    antiviruses = db.query_all(
+        "SELECT av.id, av.name, m.name AS manufacturer, av.antivirus_version, av.signature_version, "
+        "av.is_active, av.is_uptodate, av.date_expiration "
+        "FROM glpi_itemantiviruses av LEFT JOIN glpi_manufacturers m ON m.id = av.manufacturers_id "
+        "WHERE av.itemtype = %s AND av.items_id = %s AND av.is_deleted = 0",
+        (itemtype, aid),
+    )
+    connections = db.query_all(
+        "SELECT id, itemtype_asset, items_id_asset, itemtype_peripheral, items_id_peripheral "
+        "FROM glpi_assets_assets_peripheralassets "
+        "WHERE ((itemtype_asset = %s AND items_id_asset = %s) OR (itemtype_peripheral = %s AND items_id_peripheral = %s)) "
+        "AND is_deleted = 0",
+        (itemtype, aid, itemtype, aid),
+    )
 
     extra: dict[str, Any] = {}
     if key == "rack":
@@ -355,6 +531,38 @@ def get_asset(asset_type: str, asset_id: int, **_kwargs: Any) -> dict[str, Any]:
             "SELECT id, itemtype, items_id FROM glpi_items_softwarelicenses WHERE softwarelicenses_id = %s AND is_deleted = 0",
             (aid,),
         )
+    if key == "cartridgeitem":
+        extra["stock_summary"] = db.query_one(
+            "SELECT COUNT(*) AS total, "
+            "SUM(CASE WHEN printers_id = 0 AND date_out IS NULL THEN 1 ELSE 0 END) AS unused, "
+            "SUM(CASE WHEN printers_id > 0 AND date_out IS NULL THEN 1 ELSE 0 END) AS worn, "
+            "SUM(CASE WHEN date_out IS NOT NULL THEN 1 ELSE 0 END) AS used "
+            "FROM glpi_cartridges WHERE cartridgeitems_id = %s",
+            (aid,),
+        )
+    if key == "consumableitem":
+        extra["stock_summary"] = db.query_one(
+            "SELECT COUNT(*) AS total, "
+            "SUM(CASE WHEN date_out IS NULL THEN 1 ELSE 0 END) AS unused, "
+            "SUM(CASE WHEN date_out IS NOT NULL THEN 1 ELSE 0 END) AS used "
+            "FROM glpi_consumables WHERE consumableitems_id = %s",
+            (aid,),
+        )
+    if key == "enclosure":
+        extra["enclosure_items"] = db.query_all(
+            "SELECT id, itemtype, items_id, position FROM glpi_items_enclosures WHERE enclosures_id = %s ORDER BY position ASC",
+            (aid,),
+        )
+    if key == "cluster":
+        extra["cluster_items"] = db.query_all(
+            "SELECT id, itemtype, items_id FROM glpi_items_clusters WHERE clusters_id = %s",
+            (aid,),
+        )
+    if key == "appliance":
+        extra["appliance_items"] = db.query_all(
+            "SELECT id, itemtype, items_id FROM glpi_appliances_items WHERE appliances_id = %s",
+            (aid,),
+        )
 
     return {
         "asset_type": key,
@@ -365,6 +573,11 @@ def get_asset(asset_type: str, asset_id: int, **_kwargs: Any) -> dict[str, Any]:
         "hardware": hardware,
         "network": network,
         "remote_managements": remote_managements,
+        "groups": groups,
+        "contracts": contracts,
+        "virtual_machines": virtual_machines,
+        "antiviruses": antiviruses,
+        "connections": connections,
         "documents": documents,
         "linked_tickets": tickets,
         "infocom": infocom,
@@ -545,6 +758,21 @@ def assign_software_license(
     return {"error": "action must be 'assign' or 'unassign'."}
 
 
+def _sync_asset_group(itemtype: str, items_id: int, groups_id: int | None, group_type: int) -> None:
+    if groups_id is None:
+        return
+    gid = int(groups_id)
+    db.execute(
+        "DELETE FROM glpi_groups_items WHERE itemtype = %s AND items_id = %s AND type = %s",
+        (itemtype, items_id, group_type),
+    )
+    if gid > 0:
+        db.execute(
+            "INSERT INTO glpi_groups_items (groups_id, itemtype, items_id, type) VALUES (%s, %s, %s, %s)",
+            (gid, itemtype, items_id, group_type),
+        )
+
+
 def create_asset(
     asset_type: str,
     name: str,
@@ -552,12 +780,24 @@ def create_asset(
     otherserial: str | None = None,
     users_id: int = 0,
     users_id_tech: int = 0,
+    groups_id: int | None = None,
+    groups_id_tech: int | None = None,
     states_id: int = 0,
     locations_id: int = 0,
     manufacturers_id: int = 0,
     models_id: int | None = None,
     types_id: int | None = None,
     entities_id: int = 0,
+    contact: str | None = None,
+    contact_num: str | None = None,
+    date_expiration: str | None = None,
+    dns_name: str | None = None,
+    expire: str | None = None,
+    number: int | None = None,
+    softwares_id: int | None = None,
+    ref: str | None = None,
+    alarm_threshold: int | None = None,
+    stock_target: int | None = None,
     comment: str | None = None,
     **_kwargs: Any,
 ) -> dict[str, Any]:
@@ -566,9 +806,9 @@ def create_asset(
     if not meta:
         return {"error": f"Unsupported asset_type '{asset_type}'."}
 
-    cols = ["entities_id", "name", "users_id", "is_deleted", "is_template", "date_creation", "date_mod"]
-    vals: list[Any] = [int(entities_id), name.strip(), int(users_id), 0, 0]
-    placeholders = ["%s", "%s", "%s", "%s", "%s", "NOW()", "NOW()"]
+    cols = ["entities_id", "name", "users_id", "is_deleted", "date_creation", "date_mod"]
+    vals: list[Any] = [int(entities_id), name.strip(), int(users_id), 0]
+    placeholders = ["%s", "%s", "%s", "%s", "NOW()", "NOW()"]
 
     if meta["has_tech"]:
         cols.append("users_id_tech")
@@ -603,6 +843,49 @@ def create_asset(
         cols.append(meta["type_col"])
         vals.append(int(types_id))
         placeholders.append("%s")
+    if meta.get("has_contact") or key in ("computer", "monitor", "network", "printer", "peripheral"):
+        if contact is not None:
+            cols.append("contact")
+            vals.append(contact.strip())
+            placeholders.append("%s")
+        if contact_num is not None:
+            cols.append("contact_num")
+            vals.append(contact_num.strip())
+            placeholders.append("%s")
+    if key in ("domain", "certificate") and date_expiration is not None:
+        cols.append("date_expiration")
+        vals.append(date_expiration)
+        placeholders.append("%s")
+    if key == "certificate" and dns_name is not None:
+        cols.append("dns_name")
+        vals.append(dns_name.strip())
+        placeholders.append("%s")
+    if key == "softwarelicense":
+        if expire is not None:
+            cols.append("expire")
+            vals.append(expire)
+            placeholders.append("%s")
+        if number is not None:
+            cols.append("number")
+            vals.append(int(number))
+            placeholders.append("%s")
+        if softwares_id is not None:
+            cols.append("softwares_id")
+            vals.append(int(softwares_id))
+            placeholders.append("%s")
+    if key in ("cartridgeitem", "consumableitem"):
+        if ref is not None:
+            cols.append("ref")
+            vals.append(ref.strip())
+            placeholders.append("%s")
+        if alarm_threshold is not None:
+            cols.append("alarm_threshold")
+            vals.append(int(alarm_threshold))
+            placeholders.append("%s")
+        if stock_target is not None:
+            cols.append("stock_target")
+            vals.append(int(stock_target))
+            placeholders.append("%s")
     if comment is not None:
         cols.append("comment")
         vals.append(comment.strip())
@@ -612,6 +895,8 @@ def create_asset(
         f"INSERT INTO {meta['table']} ({', '.join(cols)}) VALUES ({', '.join(placeholders)})",
         vals,
     )
+    _sync_asset_group(meta["itemtype"], asset_id, groups_id, 1)
+    _sync_asset_group(meta["itemtype"], asset_id, groups_id_tech, 2)
     return {"created": True, "asset_type": key, "itemtype": meta["itemtype"], "asset_id": asset_id, "name": name.strip()}
 
 
@@ -623,11 +908,23 @@ def update_asset(
     otherserial: str | None = None,
     users_id: int | None = None,
     users_id_tech: int | None = None,
+    groups_id: int | None = None,
+    groups_id_tech: int | None = None,
     states_id: int | None = None,
     locations_id: int | None = None,
     manufacturers_id: int | None = None,
     models_id: int | None = None,
     types_id: int | None = None,
+    contact: str | None = None,
+    contact_num: str | None = None,
+    date_expiration: str | None = None,
+    dns_name: str | None = None,
+    expire: str | None = None,
+    number: int | None = None,
+    softwares_id: int | None = None,
+    ref: str | None = None,
+    alarm_threshold: int | None = None,
+    stock_target: int | None = None,
     comment: str | None = None,
     **_kwargs: Any,
 ) -> dict[str, Any]:
@@ -670,22 +967,85 @@ def update_asset(
     if types_id is not None and meta.get("type_col"):
         sets.append(f"{meta['type_col']} = %s")
         params.append(int(types_id))
+    if meta.get("has_contact") or key in ("computer", "monitor", "network", "printer", "peripheral"):
+        if contact is not None:
+            sets.append("contact = %s")
+            params.append(contact.strip())
+        if contact_num is not None:
+            sets.append("contact_num = %s")
+            params.append(contact_num.strip())
+    if key in ("domain", "certificate") and date_expiration is not None:
+        sets.append("date_expiration = %s")
+        params.append(date_expiration)
+    if key == "certificate" and dns_name is not None:
+        sets.append("dns_name = %s")
+        params.append(dns_name.strip())
+    if key == "softwarelicense":
+        if expire is not None:
+            sets.append("expire = %s")
+            params.append(expire)
+        if number is not None:
+            sets.append("number = %s")
+            params.append(int(number))
+        if softwares_id is not None:
+            sets.append("softwares_id = %s")
+            params.append(int(softwares_id))
+    if key in ("cartridgeitem", "consumableitem"):
+        if ref is not None:
+            sets.append("ref = %s")
+            params.append(ref.strip())
+        if alarm_threshold is not None:
+            sets.append("alarm_threshold = %s")
+            params.append(int(alarm_threshold))
+        if stock_target is not None:
+            sets.append("stock_target = %s")
+            params.append(int(stock_target))
     if comment is not None:
         sets.append("comment = %s")
         params.append(comment.strip())
 
-    if not sets:
+    if not sets and groups_id is None and groups_id_tech is None:
         return {"error": "No valid fields provided to update."}
 
-    sets.append("date_mod = NOW()")
-    params.append(aid)
+    if sets:
+        sets.append("date_mod = NOW()")
+        params.append(aid)
+        rowcount, _ = db.execute(
+            f"UPDATE {meta['table']} SET {', '.join(sets)} WHERE id = %s AND is_deleted = 0",
+            params,
+        )
+        if rowcount == 0:
+            return {"error": f"{meta['itemtype']} #{aid} not found."}
+
+    _sync_asset_group(meta["itemtype"], aid, groups_id, 1)
+    _sync_asset_group(meta["itemtype"], aid, groups_id_tech, 2)
+    return {"updated": True, "asset_type": key, "asset_id": aid}
+
+
+def delete_or_restore_asset(
+    asset_type: str,
+    asset_id: int,
+    action: str = "delete",
+    **_kwargs: Any,
+) -> dict[str, Any]:
+    key = asset_type.lower().strip()
+    meta = ASSET_TABLES.get(key)
+    if not meta:
+        return {"error": f"Unsupported asset_type '{asset_type}'."}
+
+    act = action.lower().strip()
+    if act not in ("delete", "restore"):
+        return {"error": f"Unsupported action '{action}'. Choose 'delete' or 'restore'."}
+
+    aid = int(asset_id)
+    flag = 1 if act == "delete" else 0
     rowcount, _ = db.execute(
-        f"UPDATE {meta['table']} SET {', '.join(sets)} WHERE id = %s AND is_deleted = 0",
-        params,
+        f"UPDATE {meta['table']} SET is_deleted = %s, date_mod = NOW() WHERE id = %s",
+        (flag, aid),
     )
     if rowcount == 0:
         return {"error": f"{meta['itemtype']} #{aid} not found."}
-    return {"updated": True, "asset_type": key, "asset_id": aid}
+    return {"ok": True, "action": act, "asset_type": key, "asset_id": aid}
 
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -835,12 +1195,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "otherserial": {"type": "string"},
                     "users_id": {"type": "integer"},
                     "users_id_tech": {"type": "integer"},
+                    "groups_id": {"type": "integer"},
+                    "groups_id_tech": {"type": "integer"},
                     "states_id": {"type": "integer"},
                     "locations_id": {"type": "integer"},
                     "manufacturers_id": {"type": "integer"},
                     "models_id": {"type": "integer"},
                     "types_id": {"type": "integer"},
                     "entities_id": {"type": "integer"},
+                    "contact": {"type": "string"},
+                    "contact_num": {"type": "string"},
+                    "date_expiration": {"type": "string"},
+                    "dns_name": {"type": "string"},
+                    "expire": {"type": "string"},
+                    "number": {"type": "integer"},
+                    "softwares_id": {"type": "integer"},
+                    "ref": {"type": "string"},
+                    "alarm_threshold": {"type": "integer"},
+                    "stock_target": {"type": "integer"},
                     "comment": {"type": "string"},
                 },
                 "required": ["asset_type", "name"],
@@ -862,12 +1234,40 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "otherserial": {"type": "string"},
                     "users_id": {"type": "integer"},
                     "users_id_tech": {"type": "integer"},
+                    "groups_id": {"type": "integer"},
+                    "groups_id_tech": {"type": "integer"},
                     "states_id": {"type": "integer"},
                     "locations_id": {"type": "integer"},
                     "manufacturers_id": {"type": "integer"},
                     "models_id": {"type": "integer"},
                     "types_id": {"type": "integer"},
+                    "contact": {"type": "string"},
+                    "contact_num": {"type": "string"},
+                    "date_expiration": {"type": "string"},
+                    "dns_name": {"type": "string"},
+                    "expire": {"type": "string"},
+                    "number": {"type": "integer"},
+                    "softwares_id": {"type": "integer"},
+                    "ref": {"type": "string"},
+                    "alarm_threshold": {"type": "integer"},
+                    "stock_target": {"type": "integer"},
                     "comment": {"type": "string"},
+                },
+                "required": ["asset_type", "asset_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_or_restore_asset",
+            "description": "Soft-delete or restore a GLPI asset.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asset_type": {"type": "string", "enum": list(ASSET_TABLES.keys())},
+                    "asset_id": {"type": "integer"},
+                    "action": {"type": "string", "enum": ["delete", "restore"]},
                 },
                 "required": ["asset_type", "asset_id"],
             },
@@ -887,6 +1287,7 @@ HANDLERS = {
     "assign_software_license": assign_software_license,
     "create_asset": create_asset,
     "update_asset": update_asset,
+    "delete_or_restore_asset": delete_or_restore_asset,
 }
 
-WRITE_TOOLS = {"create_asset", "update_asset", "assign_software_license"}
+WRITE_TOOLS = {"create_asset", "update_asset", "delete_or_restore_asset", "assign_software_license"}
