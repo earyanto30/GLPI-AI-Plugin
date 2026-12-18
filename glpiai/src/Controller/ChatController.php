@@ -24,10 +24,11 @@ final class ChatController extends AbstractController
         $pluginWebDir = method_exists(\Plugin::class, 'getWebDir')
             ? \Plugin::getWebDir('glpiai')
             : (($CFG_GLPI['root_doc'] ?? '') . '/plugins/glpiai');
-        $configUrl    = $pluginWebDir . '/front/config.form.php';
-        $convApiUrl   = $pluginWebDir . '/ajax/conversations.php';
-        $streamApiUrl = $pluginWebDir . '/ajax/chat_stream.php';
-        $uploadApiUrl = $pluginWebDir . '/ajax/upload.php';
+        $configUrl        = $pluginWebDir . '/front/config.form.php';
+        $convApiUrl       = $pluginWebDir . '/ajax/conversations.php';
+        $streamApiUrl     = $pluginWebDir . '/ajax/chat_stream.php';
+        $uploadApiUrl     = $pluginWebDir . '/ajax/upload.php';
+        $webSearchAllowed = ((int) (\PluginGlpiaiConfig::getConfig()['enable_web_search'] ?? 0) === 1);
 
         ob_start();
 
@@ -119,17 +120,42 @@ final class ChatController extends AbstractController
         <div class="glpiai-composer-wrap">
           <div class="glpiai-composer-box">
             <div id="glpiai-pending-attachments" class="d-none flex-wrap gap-2 mb-2 px-1"></div>
-            <form id="glpiai-chat-form" class="d-flex gap-2 align-items-center">
+            <form id="glpiai-chat-form" class="d-flex gap-2 align-items-end">
               <input type="file" id="glpiai-file-input" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.pdf" multiple class="d-none">
-              <button type="button" id="glpiai-attach-btn" class="btn btn-outline-secondary btn-icon flex-shrink-0" style="width: 36px; height: 36px;" title="<?php echo htmlspecialchars(__('Attach image or PDF (PNG, JPG, GIF, WEBP, PDF)', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?>">
-                <i class="ti ti-paperclip"></i>
-              </button>
+              <div class="glpiai-dropup">
+                <button type="button" id="glpiai-tools-btn" class="btn btn-outline-secondary btn-icon flex-shrink-0" style="width: 36px; height: 36px;" aria-expanded="false" aria-haspopup="true" title="<?php echo htmlspecialchars(__('Tools & attachments', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?>">
+                  <i class="ti ti-plus"></i>
+                </button>
+                <div id="glpiai-tools-menu" class="glpiai-dropup-menu dropdown-menu shadow-sm">
+                  <button type="button" id="glpiai-attach-btn" class="dropdown-item d-flex align-items-center gap-2">
+                    <i class="ti ti-paperclip"></i>
+                    <span><?php echo htmlspecialchars(__('Attach image or PDF', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?></span>
+                  </button>
+                  <?php if ($webSearchAllowed) : ?>
+                    <div class="dropdown-divider my-1"></div>
+                    <button type="button" id="glpiai-web-btn" class="dropdown-item d-flex align-items-center justify-content-between gap-3" aria-pressed="false">
+                      <span class="d-flex align-items-center gap-2">
+                        <i class="ti ti-world"></i>
+                        <span><?php echo htmlspecialchars(__('Web Search', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?></span>
+                      </span>
+                      <span id="glpiai-web-status" class="badge bg-secondary-lt">OFF</span>
+                    </button>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <?php if ($webSearchAllowed) : ?>
+                <button type="button" id="glpiai-web-pill" class="btn btn-sm btn-primary-lt d-none align-items-center gap-1 flex-shrink-0" style="height: 30px;" title="<?php echo htmlspecialchars(__('Disable Web Search', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?>">
+                  <i class="ti ti-world"></i>
+                  <span><?php echo htmlspecialchars(__('Web', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?></span>
+                  <i class="ti ti-x ms-1"></i>
+                </button>
+              <?php endif; ?>
               <textarea
                 id="glpiai-input"
                 class="form-control border-0 shadow-none bg-transparent px-1"
                 rows="1"
                 placeholder="<?php echo htmlspecialchars(__('Ask GLPI AI or paste an image...', 'glpiai'), ENT_QUOTES, 'UTF-8'); ?>"
-                style="resize: none; height: 36px; line-height: 1.4;"
+                style="resize: none; min-height: 36px; max-height: 180px; height: 36px; line-height: 1.4; overflow-y: hidden;"
               ></textarea>
               <button type="submit" id="glpiai-send-btn" class="btn btn-primary px-3 flex-shrink-0" style="height: 36px;">
                 <i class="ti ti-send"></i>
@@ -179,6 +205,19 @@ final class ChatController extends AbstractController
   .glpiai-composer-box:focus-within {
     border-color: var(--tblr-primary, #206bc4);
     box-shadow: 0 4px 20px rgba(32, 107, 196, 0.12);
+  }
+  .glpiai-dropup {
+    position: relative;
+  }
+  .glpiai-dropup-menu {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    top: auto;
+    min-width: 220px;
+    z-index: 30;
+    border-radius: var(--tblr-border-radius, 4px);
+    padding: 0.35rem 0;
   }
   @media (max-width: 767.98px) {
     #glpiai-sidebar {
@@ -273,6 +312,23 @@ final class ChatController extends AbstractController
     margin-bottom: 0.35rem;
     font-weight: 600;
   }
+  .glpiai-link {
+    word-break: break-word;
+    text-decoration: underline;
+  }
+  .glpiai-edit-prompt-btn {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .glpiai-msg-row:hover .glpiai-edit-prompt-btn,
+  .glpiai-edit-prompt-btn:focus {
+    opacity: 1;
+  }
+  @media (max-width: 767.98px) {
+    .glpiai-edit-prompt-btn {
+      opacity: 1;
+    }
+  }
 </style>
 
 <script>
@@ -296,13 +352,20 @@ final class ChatController extends AbstractController
   const formEl = document.getElementById('glpiai-chat-form');
   const inputEl = document.getElementById('glpiai-input');
   const sendBtn = document.getElementById('glpiai-send-btn');
+  const toolsBtn = document.getElementById('glpiai-tools-btn');
+  const toolsMenu = document.getElementById('glpiai-tools-menu');
   const attachBtn = document.getElementById('glpiai-attach-btn');
+  const webBtn = document.getElementById('glpiai-web-btn');
+  const webStatusEl = document.getElementById('glpiai-web-status');
+  const webPillEl = document.getElementById('glpiai-web-pill');
   const fileInputEl = document.getElementById('glpiai-file-input');
   const pendingAttEl = document.getElementById('glpiai-pending-attachments');
 
   let activeConversationId = null;
   let conversations = [];
   let pendingAttachments = [];
+  let webSearchEnabled = false;
+  let lastUserMessage = null;
   let isLoading = false;
   let searchQuery = '';
   let searchTimer = null;
@@ -330,10 +393,25 @@ final class ChatController extends AbstractController
   }
 
   function formatInline(line) {
-    let s = line.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    const links = [];
+    let s = line.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_m, label, url) {
+      const idx = links.length;
+      links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="glpiai-link">' + label + ' <i class="ti ti-external-link"></i></a>');
+      return '\x00LINK' + idx + '\x00';
+    });
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, function (_m, prefix, url) {
+      const idx = links.length;
+      const display = url.length > 60 ? url.slice(0, 57) + '...' : url;
+      links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="glpiai-link">' + display + ' <i class="ti ti-external-link"></i></a>');
+      return prefix + '\x00LINK' + idx + '\x00';
+    });
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
     s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\x00LINK(\d+)\x00/g, function (_m, idx) {
+      return links[Number(idx)] || '';
+    });
     return s;
   }
 
@@ -471,6 +549,7 @@ final class ChatController extends AbstractController
     messagesEl.querySelectorAll('.glpiai-msg-row').forEach(function (el) {
       el.remove();
     });
+    lastUserMessage = null;
     if (emptyStateEl) {
       emptyStateEl.classList.remove('d-none');
     }
@@ -618,6 +697,7 @@ final class ChatController extends AbstractController
     fd.append('file', file);
     const headers = getCsrfHeaders(false);
     attachBtn.disabled = true;
+    if (toolsBtn) toolsBtn.disabled = true;
     try {
       const resp = await fetch(UPLOAD_API_URL, {
         method: 'POST',
@@ -636,16 +716,119 @@ final class ChatController extends AbstractController
       window.alert('Upload error: ' + (err && err.message ? err.message : String(err)));
     } finally {
       attachBtn.disabled = false;
+      if (toolsBtn) toolsBtn.disabled = false;
     }
   }
 
-  function appendMessage(role, content, isError, toolCalls, attachments) {
+  function renderUserBody(body, text, attachments) {
+    body.innerHTML = escapeHtml(text).replace(/\n/g, '<br>');
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      const attWrap = document.createElement('div');
+      attWrap.className = 'd-flex flex-wrap gap-2 mt-2';
+      attachments.forEach(function (att) {
+        const link = document.createElement('a');
+        link.href = att.preview_url || '#';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = (att.filename || 'file') + ' (Doc #' + att.document_id + ')';
+        if (isPdfAttachment(att)) {
+          link.className = 'd-inline-flex align-items-center gap-1 px-2 py-1 rounded bg-white text-dark text-decoration-none small';
+          link.innerHTML = '<i class="ti ti-file-type-pdf text-red"></i><span class="text-truncate" style="max-width: 160px;">' +
+            escapeHtml(att.filename || ('document_' + att.document_id + '.pdf')) + '</span>';
+        } else {
+          const img = document.createElement('img');
+          img.src = att.preview_url || '';
+          img.alt = att.filename || 'image';
+          img.style.cssText = 'max-width: 160px; max-height: 120px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(255,255,255,0.35);';
+          link.appendChild(img);
+        }
+        attWrap.appendChild(link);
+      });
+      body.appendChild(attWrap);
+    }
+  }
+
+  function startInlineEdit(row, body) {
+    if (isLoading || row.dataset.editing === '1') return;
+    const data = row._glpiaiData || { text: '', attachments: [] };
+    row.dataset.editing = '1';
+
+    body.innerHTML = '';
+    const textarea = document.createElement('textarea');
+    textarea.className = 'form-control form-control-sm bg-white text-dark mb-2';
+    textarea.rows = 3;
+    textarea.style.minWidth = '260px';
+    textarea.value = data.text;
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'd-flex justify-content-end gap-2';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-sm btn-light';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', function () {
+      delete row.dataset.editing;
+      renderUserBody(body, data.text, data.attachments);
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-sm btn-dark';
+    saveBtn.textContent = 'Save & Send';
+
+    function submitEdit() {
+      const newText = textarea.value.trim();
+      if (!newText) {
+        textarea.focus();
+        return;
+      }
+      delete row.dataset.editing;
+      data.text = newText;
+      lastUserMessage = {
+        text: newText,
+        attachments: data.attachments.slice(),
+      };
+      renderUserBody(body, newText, data.attachments);
+      while (row.nextElementSibling) {
+        row.nextElementSibling.remove();
+      }
+      sendMessage(newText, {
+        editMessageId: row.dataset.messageId ? Number(row.dataset.messageId) : null,
+        attachments: data.attachments,
+        userRow: row,
+      });
+    }
+
+    saveBtn.addEventListener('click', submitEdit);
+    textarea.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelBtn.click();
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitEdit();
+      }
+    });
+
+    btnRow.appendChild(cancelBtn);
+    btnRow.appendChild(saveBtn);
+    body.appendChild(textarea);
+    body.appendChild(btnRow);
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
+
+  function appendMessage(role, content, isError, toolCalls, attachments, messageId) {
     if (emptyStateEl) {
       emptyStateEl.classList.add('d-none');
     }
 
     const row = document.createElement('div');
-    row.className = 'glpiai-msg-row d-flex mb-4 ' + (role === 'user' ? 'justify-content-end' : 'justify-content-start gap-3 align-items-start');
+    row.className = 'glpiai-msg-row d-flex mb-4 ' + (role === 'user' ? 'justify-content-end align-items-start gap-1' : 'justify-content-start gap-3 align-items-start');
+    if (messageId) {
+      row.dataset.messageId = String(messageId);
+    }
 
     if (role !== 'user') {
       const avatar = document.createElement('span');
@@ -667,31 +850,28 @@ final class ChatController extends AbstractController
     body.className = role === 'user' ? 'card-body py-2 px-3' : 'py-1 flex-grow-1';
 
     if (role === 'user') {
-      body.innerHTML = escapeHtml(content).replace(/\n/g, '<br>');
-      if (Array.isArray(attachments) && attachments.length > 0) {
-        const attWrap = document.createElement('div');
-        attWrap.className = 'd-flex flex-wrap gap-2 mt-2';
-        attachments.forEach(function (att) {
-          const link = document.createElement('a');
-          link.href = att.preview_url || '#';
-          link.target = '_blank';
-          link.rel = 'noopener';
-          link.title = (att.filename || 'file') + ' (Doc #' + att.document_id + ')';
-          if (isPdfAttachment(att)) {
-            link.className = 'd-inline-flex align-items-center gap-1 px-2 py-1 rounded bg-white text-dark text-decoration-none small';
-            link.innerHTML = '<i class="ti ti-file-type-pdf text-red"></i><span class="text-truncate" style="max-width: 160px;">' +
-              escapeHtml(att.filename || ('document_' + att.document_id + '.pdf')) + '</span>';
-          } else {
-            const img = document.createElement('img');
-            img.src = att.preview_url || '';
-            img.alt = att.filename || 'image';
-            img.style.cssText = 'max-width: 160px; max-height: 120px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(255,255,255,0.35);';
-            link.appendChild(img);
-          }
-          attWrap.appendChild(link);
-        });
-        body.appendChild(attWrap);
-      }
+      const attList = Array.isArray(attachments) ? attachments.slice() : [];
+      row._glpiaiData = {
+        text: content,
+        attachments: attList,
+      };
+      lastUserMessage = {
+        text: content,
+        attachments: attList.slice(),
+      };
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn btn-ghost-secondary btn-icon btn-sm glpiai-edit-prompt-btn mt-1 flex-shrink-0';
+      editBtn.title = 'Edit prompt';
+      editBtn.innerHTML = '<i class="ti ti-pencil"></i>';
+      editBtn.disabled = isLoading;
+      editBtn.addEventListener('click', function () {
+        startInlineEdit(row, body);
+      });
+      row.appendChild(editBtn);
+
+      renderUserBody(body, content, attList);
     } else {
       body.innerHTML = renderMarkdown(content);
       enhanceRichBlocks(body);
@@ -708,11 +888,46 @@ final class ChatController extends AbstractController
     return body;
   }
 
+  function attachRetryButton(bodyEl) {
+    if (!bodyEl) return;
+    messagesInnerEl.querySelectorAll('.glpiai-msg-actions').forEach(function (el) {
+      el.remove();
+    });
+    if (!lastUserMessage || !lastUserMessage.text) return;
+
+    const actions = document.createElement('div');
+    actions.className = 'glpiai-msg-actions d-flex align-items-center gap-1 mt-2';
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn-ghost-secondary btn-sm glpiai-retry-btn py-0 px-2';
+    retryBtn.title = 'Retry response';
+    retryBtn.innerHTML = '<i class="ti ti-refresh me-1"></i>Retry';
+    retryBtn.disabled = isLoading;
+    retryBtn.addEventListener('click', function () {
+      if (isLoading || !lastUserMessage) return;
+      const msgRow = bodyEl.closest('.glpiai-msg-row');
+      if (msgRow) msgRow.remove();
+      sendMessage(lastUserMessage.text, {
+        isRetry: true,
+        attachments: lastUserMessage.attachments,
+      });
+    });
+
+    actions.appendChild(retryBtn);
+    bodyEl.appendChild(actions);
+  }
+
   function setLoading(loading) {
     isLoading = loading;
     inputEl.disabled = loading;
     sendBtn.disabled = loading;
+    if (toolsBtn) toolsBtn.disabled = loading;
+    messagesInnerEl.querySelectorAll('.glpiai-retry-btn, .glpiai-edit-prompt-btn').forEach(function (btn) {
+      btn.disabled = loading;
+    });
     if (loading) {
+      closeToolsMenu();
       typingEl.classList.remove('d-none');
       typingEl.classList.add('d-flex');
     } else {
@@ -817,9 +1032,15 @@ final class ChatController extends AbstractController
 
       const msgs = Array.isArray(data.messages) ? data.messages : [];
       if (msgs.length > 0) {
+        let lastBodyEl = null;
+        let lastRole = null;
         msgs.forEach(function (m) {
-          appendMessage(m.role, m.content, false, m.tool_calls || [], m.attachments || []);
+          lastBodyEl = appendMessage(m.role, m.content, false, m.tool_calls || [], m.attachments || [], m.id);
+          lastRole = m.role;
         });
+        if (lastRole === 'assistant' && lastBodyEl) {
+          attachRetryButton(lastBodyEl);
+        }
       }
       renderSidebar();
     } catch (_err) {
@@ -872,12 +1093,24 @@ final class ChatController extends AbstractController
     inputEl.focus();
   }
 
-  async function sendMessage(text) {
-    const attachmentsToSend = pendingAttachments.slice();
-    pendingAttachments = [];
-    renderPendingAttachments();
+  async function sendMessage(text, opts) {
+    const isRetry = Boolean(opts && opts.isRetry);
+    const editMessageId = (opts && opts.editMessageId) ? opts.editMessageId : null;
+    let attachmentsToSend = [];
+    let userRow = (opts && opts.userRow) ? opts.userRow : null;
+    if (isRetry || editMessageId) {
+      attachmentsToSend = (opts && Array.isArray(opts.attachments)) ? opts.attachments : [];
+    } else {
+      attachmentsToSend = pendingAttachments.slice();
+      pendingAttachments = [];
+      renderPendingAttachments();
+      const userBodyEl = appendMessage('user', text, false, [], attachmentsToSend);
+      userRow = userBodyEl ? userBodyEl.closest('.glpiai-msg-row') : null;
+    }
 
-    appendMessage('user', text, false, [], attachmentsToSend);
+    messagesInnerEl.querySelectorAll('.glpiai-msg-actions').forEach(function (el) {
+      el.remove();
+    });
     setLoading(true);
 
     const bodyEl = appendMessage('assistant', '', false, []);
@@ -901,6 +1134,9 @@ final class ChatController extends AbstractController
           message: text,
           conversation_id: activeConversationId,
           attachments: attachmentsToSend,
+          enable_web_search: webSearchEnabled,
+          is_retry: isRetry,
+          edit_message_id: editMessageId,
         }),
       });
 
@@ -941,6 +1177,7 @@ final class ChatController extends AbstractController
             if (ev.type === 'meta') {
               if (ev.conversation_id) activeConversationId = ev.conversation_id;
               if (ev.title) chatTitleEl.textContent = ev.title;
+              if (ev.user_message_id && userRow) userRow.dataset.messageId = String(ev.user_message_id);
             } else if (ev.type === 'tool_start') {
               const badge = document.createElement('span');
               badge.className = 'badge bg-azure-lt';
@@ -984,10 +1221,21 @@ final class ChatController extends AbstractController
       bodyEl.parentElement.className = 'glpiai-bubble card bg-danger-lt border-danger shadow-sm';
       contentEl.textContent = 'Network error: ' + (err && err.message ? err.message : String(err));
     } finally {
+      attachRetryButton(bodyEl);
       setLoading(false);
       inputEl.focus();
     }
   }
+
+  function autoResizeInput() {
+    inputEl.style.height = '36px';
+    const maxH = 180;
+    const nextH = Math.min(Math.max(inputEl.scrollHeight, 36), maxH);
+    inputEl.style.height = nextH + 'px';
+    inputEl.style.overflowY = inputEl.scrollHeight > maxH ? 'auto' : 'hidden';
+  }
+
+  inputEl.addEventListener('input', autoResizeInput);
 
   formEl.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -996,11 +1244,83 @@ final class ChatController extends AbstractController
     if (!text && pendingAttachments.length === 0) return;
     if (!text) text = 'Attached file(s)';
     inputEl.value = '';
+    autoResizeInput();
     sendMessage(text);
   });
 
+  function openToolsMenu() {
+    if (!toolsMenu || !toolsBtn) return;
+    toolsMenu.classList.add('show');
+    toolsBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeToolsMenu() {
+    if (!toolsMenu || !toolsBtn) return;
+    toolsMenu.classList.remove('show');
+    toolsBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleToolsMenu() {
+    if (!toolsMenu) return;
+    if (toolsMenu.classList.contains('show')) {
+      closeToolsMenu();
+    } else {
+      openToolsMenu();
+    }
+  }
+
+  function syncWebSearchUI() {
+    if (webBtn) {
+      webBtn.setAttribute('aria-pressed', webSearchEnabled ? 'true' : 'false');
+    }
+    if (webStatusEl) {
+      webStatusEl.textContent = webSearchEnabled ? 'ON' : 'OFF';
+      webStatusEl.classList.toggle('bg-primary', webSearchEnabled);
+      webStatusEl.classList.toggle('text-white', webSearchEnabled);
+      webStatusEl.classList.toggle('bg-secondary-lt', !webSearchEnabled);
+    }
+    if (webPillEl) {
+      webPillEl.classList.toggle('d-none', !webSearchEnabled);
+      webPillEl.classList.toggle('d-inline-flex', webSearchEnabled);
+    }
+  }
+
+  if (toolsBtn && toolsMenu) {
+    toolsBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleToolsMenu();
+    });
+    document.addEventListener('click', function (e) {
+      if (!toolsMenu.classList.contains('show')) return;
+      if (!e.target.closest('.glpiai-dropup')) {
+        closeToolsMenu();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && toolsMenu.classList.contains('show')) {
+        closeToolsMenu();
+      }
+    });
+  }
+
+  if (webBtn) {
+    webBtn.addEventListener('click', function () {
+      webSearchEnabled = !webSearchEnabled;
+      syncWebSearchUI();
+      closeToolsMenu();
+    });
+  }
+
+  if (webPillEl) {
+    webPillEl.addEventListener('click', function () {
+      webSearchEnabled = false;
+      syncWebSearchUI();
+    });
+  }
+
   if (attachBtn && fileInputEl) {
     attachBtn.addEventListener('click', function () {
+      closeToolsMenu();
       fileInputEl.click();
     });
     fileInputEl.addEventListener('change', function () {

@@ -92,15 +92,20 @@ if (!is_string($streamUrl) || $streamUrl === $backendUrl) {
     $streamUrl = rtrim($backendUrl, '/') . '/stream';
 }
 
+$enableWebSearch = ((int) ($config['enable_web_search'] ?? 0) === 1) && !empty($payload['enable_web_search']);
+
 $forwardBody = json_encode([
-    'message'         => $message,
-    'conversation_id' => $conversationId,
-    'attachments'     => $attachments,
-    'history'         => [],
-    'user_id'         => (int) Session::getLoginUserID(),
-    'username'        => (string) ($_SESSION['glpiname'] ?? ''),
-    'profile'         => (string) ($_SESSION['glpiactiveprofile']['name'] ?? ''),
-    'enable_db_write' => (bool) $config['enable_db_write'],
+    'message'           => $message,
+    'conversation_id'   => $conversationId,
+    'attachments'       => $attachments,
+    'history'           => [],
+    'user_id'           => (int) Session::getLoginUserID(),
+    'username'          => (string) ($_SESSION['glpiname'] ?? ''),
+    'profile'           => (string) ($_SESSION['glpiactiveprofile']['name'] ?? ''),
+    'enable_db_write'   => (bool) $config['enable_db_write'],
+    'enable_web_search' => $enableWebSearch,
+    'is_retry'          => !empty($payload['is_retry']),
+    'edit_message_id'   => (isset($payload['edit_message_id']) && is_numeric($payload['edit_message_id'])) ? (int) $payload['edit_message_id'] : null,
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
 // Release PHP session lock before long-lived SSE stream

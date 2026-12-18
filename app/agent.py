@@ -17,8 +17,15 @@ def _is_llm_configured() -> bool:
     return "api.openai.com" not in settings.llm_base_url
 
 
-def _build_system_prompt(user_id: int, username: str, profile: str, enable_db_write: bool) -> str:
+def _build_system_prompt(
+    user_id: int,
+    username: str,
+    profile: str,
+    enable_db_write: bool,
+    enable_web_search: bool = False,
+) -> str:
     write_mode = "ENABLED" if enable_db_write else "DISABLED (read-only)"
+    web_mode = "ENABLED (use web_search for GLPI docs, IT troubleshooting, CVEs, driver/hardware errors, and cite source URLs)" if enable_web_search else "DISABLED"
     guardrail = ""
     if settings.strict_glpi_guardrail:
         guardrail = (
@@ -37,6 +44,7 @@ def _build_system_prompt(user_id: int, username: str, profile: str, enable_db_wr
         "assets/inventory, users/groups/profiles, documents, ITIL items, contracts, and run safe read-only SQL analytics.\n"
         f"Active GLPI user: username='{username or 'unknown'}', user_id={user_id}, profile='{profile or 'unknown'}'.\n"
         f"Database write actions are currently {write_mode}.\n"
+        f"Web search is currently {web_mode}.\n"
         "When the user attaches GLPI Documents (e.g., Document #123), you can attach them to a new ticket via "
         "create_ticket(document_ids=[...]) or to an existing Ticket/Computer/Monitor/etc. via attach_document.\n"
         "When creating a ticket, format the title strictly as `[<INC|REQ>] [<CATEGORY>] <Short Actionable Summary>` "
@@ -55,6 +63,7 @@ def run_agent(
     username: str,
     profile: str,
     enable_db_write: bool,
+    enable_web_search: bool = False,
 ) -> dict[str, Any]:
     if not _is_llm_configured():
         return {
@@ -73,7 +82,7 @@ def run_agent(
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": _build_system_prompt(user_id, username, profile, enable_db_write),
+            "content": _build_system_prompt(user_id, username, profile, enable_db_write, enable_web_search),
         }
     ]
     for entry in history:
@@ -83,12 +92,13 @@ def run_agent(
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": message})
 
-    tools = get_tools(enable_db_write)
+    tools = get_tools(enable_db_write, enable_web_search)
     context = {
         "user_id": user_id,
         "username": username,
         "profile": profile,
         "enable_db_write": enable_db_write,
+        "enable_web_search": enable_web_search,
     }
     executed_calls: list[dict[str, Any]] = []
 
@@ -170,6 +180,7 @@ def run_agent_stream(
     username: str,
     profile: str,
     enable_db_write: bool,
+    enable_web_search: bool = False,
 ) -> Iterator[dict[str, Any]]:
     if not _is_llm_configured():
         msg = (
@@ -188,7 +199,7 @@ def run_agent_stream(
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": _build_system_prompt(user_id, username, profile, enable_db_write),
+            "content": _build_system_prompt(user_id, username, profile, enable_db_write, enable_web_search),
         }
     ]
     for entry in history:
@@ -198,12 +209,13 @@ def run_agent_stream(
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": message})
 
-    tools = get_tools(enable_db_write)
+    tools = get_tools(enable_db_write, enable_web_search)
     context = {
         "user_id": user_id,
         "username": username,
         "profile": profile,
         "enable_db_write": enable_db_write,
+        "enable_web_search": enable_web_search,
     }
     executed_calls: list[dict[str, Any]] = []
 

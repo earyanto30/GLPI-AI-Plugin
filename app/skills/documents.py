@@ -17,6 +17,7 @@ ALLOWED_ITEMTYPES = {
     "Certificate": "glpi_certificates",
     "Contract": "glpi_contracts",
     "Project": "glpi_projects",
+    "ProjectTask": "glpi_projecttasks",
     "Phone": "glpi_phones",
     "Problem": "glpi_problems",
     "Change": "glpi_changes",

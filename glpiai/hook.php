@@ -22,6 +22,7 @@ function plugin_glpiai_install(): bool
             `backend_url` VARCHAR(255) NOT NULL DEFAULT 'http://localhost:8000/api/glpi-chat',
             `api_key` VARCHAR(255) NULL DEFAULT NULL,
             `enable_db_write` TINYINT(1) NOT NULL DEFAULT 1,
+            `enable_web_search` TINYINT(1) NOT NULL DEFAULT 1,
             PRIMARY KEY (`id`)
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;";
 
@@ -29,6 +30,9 @@ function plugin_glpiai_install(): bool
         if (!$result) {
             return false;
         }
+    } elseif (!$DB->fieldExists($table, 'enable_web_search')) {
+        $alter = "ALTER TABLE `{$table}` ADD COLUMN `enable_web_search` TINYINT(1) NOT NULL DEFAULT 1;";
+        method_exists($DB, 'doQuery') ? $DB->doQuery($alter) : $DB->query($alter);
     }
 
     $iterator = $DB->request([
@@ -38,9 +42,10 @@ function plugin_glpiai_install(): bool
 
     if (count($iterator) === 0) {
         $DB->insert($table, [
-            'backend_url'     => 'http://localhost:8000/api/glpi-chat',
-            'api_key'         => null,
-            'enable_db_write' => 1,
+            'backend_url'       => 'http://localhost:8000/api/glpi-chat',
+            'api_key'           => null,
+            'enable_db_write'   => 1,
+            'enable_web_search' => 1,
         ]);
     }
 

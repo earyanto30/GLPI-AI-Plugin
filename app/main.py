@@ -11,7 +11,7 @@ from app import history_db
 from app.agent import _is_llm_configured, generate_title, run_agent, run_agent_stream
 from app.config import settings
 from app.db import check_db
-from app.skills import ALL_SKILL_NAMES, WRITE_TOOLS
+from app.skills import ALL_SKILL_NAMES, WEB_TOOLS, WRITE_TOOLS
 
 
 @asynccontextmanager
@@ -44,6 +44,9 @@ class ChatRequest(BaseModel):
     username: str = ""
     profile: str = ""
     enable_db_write: bool = True
+    enable_web_search: bool = False
+    is_retry: bool = False
+    edit_message_id: int | None = None
 
 
 class CreateConversationRequest(BaseModel):
@@ -79,11 +82,13 @@ def health() -> dict[str, object]:
 
 @app.get("/api/skills")
 def list_skills() -> dict[str, object]:
-    read_skills = [s for s in ALL_SKILL_NAMES if s not in WRITE_TOOLS]
+    read_skills = [s for s in ALL_SKILL_NAMES if s not in WRITE_TOOLS and s not in WEB_TOOLS]
     write_skills = sorted(WRITE_TOOLS)
+    web_skills = sorted(WEB_TOOLS)
     return {
         "read": read_skills,
         "write": write_skills,
+        "web": web_skills,
     }
 
 
@@ -161,16 +166,52 @@ def glpi_chat(
         created = history_db.create_conversation(user_id=req.user_id, username=req.username)
         conv_id = created["id"]
 
-    db_history = history_db.get_recent_history(conv_id, limit=20)
-    history = db_history if db_history else [{"role": h.role, "content": h.content} for h in req.history]
-
     att_dicts = [a.model_dump() for a in req.attachments]
-    llm_message = req.message
-    if att_dicts:
-        att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
-        llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+    user_message_id: int | None = None
+    edit_ctx = (
+        history_db.prepare_edit(conv_id, req.user_id, req.edit_message_id, req.message)
+        if (req.edit_message_id is not None and existing)
+        else None
+    )
+    retry_ctx = (
+        history_db.prepare_retry(conv_id, req.user_id)
+        if (not edit_ctx and req.is_retry and existing)
+        else None
+    )
+    if edit_ctx:
+        user_message_id = int(edit_ctx["id"])
+        if edit_ctx.get("attachments"):
+            att_dicts = edit_ctx["attachments"]
+        history = history_db.get_recent_history_before(conv_id, user_message_id, limit=20)
+        llm_message = req.message
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+        final_title = existing["conversation"]["title"]
+    elif retry_ctx:
+        user_message_id = int(retry_ctx["id"])
+        retry_msg = str(retry_ctx["content"])
+        if retry_ctx.get("attachments"):
+            att_dicts = retry_ctx["attachments"]
+        history = history_db.get_recent_history_before(conv_id, user_message_id, limit=20)
+        llm_message = retry_msg
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{retry_msg}\n\n[Attached GLPI Documents: {att_desc}]"
+        final_title = existing["conversation"]["title"]
+    else:
+        db_history = history_db.get_recent_history(conv_id, limit=20)
+        history = db_history if db_history else [{"role": h.role, "content": h.content} for h in req.history]
 
-    user_saved = history_db.append_message(conv_id, "user", req.message, attachments=att_dicts)
+        llm_message = req.message
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+
+        user_saved = history_db.append_message(conv_id, "user", req.message, attachments=att_dicts)
+        user_message_id = int(user_saved["id"])
+        final_title = user_saved.get("title", "New Chat")
+
     result = run_agent(
         message=llm_message,
         history=history,
@@ -178,6 +219,7 @@ def glpi_chat(
         username=req.username,
         profile=req.profile,
         enable_db_write=req.enable_db_write,
+        enable_web_search=req.enable_web_search,
     )
     reply_text = str(result.get("reply", ""))
     history_db.append_message(
@@ -187,7 +229,6 @@ def glpi_chat(
         tool_calls=result.get("tool_calls") or [],
     )
 
-    final_title = user_saved.get("title", "New Chat")
     if is_new_conv:
         auto_title = generate_title(req.message, reply_text)
         if auto_title:
@@ -220,20 +261,54 @@ def glpi_chat_stream(
         created = history_db.create_conversation(user_id=req.user_id, username=req.username)
         conv_id = created["id"]
 
-    db_history = history_db.get_recent_history(conv_id, limit=20)
-    history = db_history if db_history else [{"role": h.role, "content": h.content} for h in req.history]
-
     att_dicts = [a.model_dump() for a in req.attachments]
-    llm_message = req.message
-    if att_dicts:
-        att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
-        llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+    user_message_id: int | None = None
+    edit_ctx = (
+        history_db.prepare_edit(conv_id, req.user_id, req.edit_message_id, req.message)
+        if (req.edit_message_id is not None and existing)
+        else None
+    )
+    retry_ctx = (
+        history_db.prepare_retry(conv_id, req.user_id)
+        if (not edit_ctx and req.is_retry and existing)
+        else None
+    )
+    if edit_ctx:
+        user_message_id = int(edit_ctx["id"])
+        if edit_ctx.get("attachments"):
+            att_dicts = edit_ctx["attachments"]
+        history = history_db.get_recent_history_before(conv_id, user_message_id, limit=20)
+        llm_message = req.message
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+        conv_title = existing["conversation"]["title"]
+    elif retry_ctx:
+        user_message_id = int(retry_ctx["id"])
+        retry_msg = str(retry_ctx["content"])
+        if retry_ctx.get("attachments"):
+            att_dicts = retry_ctx["attachments"]
+        history = history_db.get_recent_history_before(conv_id, user_message_id, limit=20)
+        llm_message = retry_msg
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{retry_msg}\n\n[Attached GLPI Documents: {att_desc}]"
+        conv_title = existing["conversation"]["title"]
+    else:
+        db_history = history_db.get_recent_history(conv_id, limit=20)
+        history = db_history if db_history else [{"role": h.role, "content": h.content} for h in req.history]
 
-    user_saved = history_db.append_message(conv_id, "user", req.message, attachments=att_dicts)
-    conv_title = user_saved.get("title", "New Chat")
+        llm_message = req.message
+        if att_dicts:
+            att_desc = ", ".join(f"Document #{a['document_id']} ({a['filename']}, {a['mime']})" for a in att_dicts)
+            llm_message = f"{req.message}\n\n[Attached GLPI Documents: {att_desc}]"
+
+        user_saved = history_db.append_message(conv_id, "user", req.message, attachments=att_dicts)
+        user_message_id = int(user_saved["id"])
+        conv_title = user_saved.get("title", "New Chat")
 
     def event_generator() -> Iterator[str]:
-        yield _sse({"type": "meta", "conversation_id": conv_id, "title": conv_title})
+        yield _sse({"type": "meta", "conversation_id": conv_id, "title": conv_title, "user_message_id": user_message_id})
         try:
             for ev in run_agent_stream(
                 message=llm_message,
@@ -242,6 +317,7 @@ def glpi_chat_stream(
                 username=req.username,
                 profile=req.profile,
                 enable_db_write=req.enable_db_write,
+                enable_web_search=req.enable_web_search,
             ):
                 if ev.get("type") == "final":
                     reply = str(ev.get("reply", ""))

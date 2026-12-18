@@ -45,17 +45,18 @@ class PluginGlpiaiConfig extends CommonDBTM
     /**
      * Load the singleton configuration row from the database.
      *
-     * @return array{id: int, backend_url: string, api_key: ?string, enable_db_write: int}
+     * @return array{id: int, backend_url: string, api_key: ?string, enable_db_write: int, enable_web_search: int}
      */
     public static function getConfig(): array
     {
         global $DB;
 
         $defaults = [
-            'id'              => 1,
-            'backend_url'     => 'http://localhost:8000/api/glpi-chat',
-            'api_key'         => null,
-            'enable_db_write' => 1,
+            'id'                => 1,
+            'backend_url'       => 'http://localhost:8000/api/glpi-chat',
+            'api_key'           => null,
+            'enable_db_write'   => 1,
+            'enable_web_search' => 1,
         ];
 
         $table = self::getTable();
@@ -71,10 +72,11 @@ class PluginGlpiaiConfig extends CommonDBTM
 
         foreach ($iterator as $row) {
             return [
-                'id'              => (int) $row['id'],
-                'backend_url'     => (string) ($row['backend_url'] ?? $defaults['backend_url']),
-                'api_key'         => $row['api_key'] !== null ? (string) $row['api_key'] : null,
-                'enable_db_write' => (int) ($row['enable_db_write'] ?? 1),
+                'id'                => (int) $row['id'],
+                'backend_url'       => (string) ($row['backend_url'] ?? $defaults['backend_url']),
+                'api_key'           => $row['api_key'] !== null ? (string) $row['api_key'] : null,
+                'enable_db_write'   => (int) ($row['enable_db_write'] ?? 1),
+                'enable_web_search' => (int) ($row['enable_web_search'] ?? 1),
             ];
         }
 
@@ -114,11 +116,18 @@ class PluginGlpiaiConfig extends CommonDBTM
             return false;
         }
 
-        $enableDbWrite = !empty($input['enable_db_write']) ? 1 : 0;
+        if ($DB->tableExists($table) && !$DB->fieldExists($table, 'enable_web_search')) {
+            $alter = "ALTER TABLE `{$table}` ADD COLUMN `enable_web_search` TINYINT(1) NOT NULL DEFAULT 1;";
+            method_exists($DB, 'doQuery') ? $DB->doQuery($alter) : $DB->query($alter);
+        }
+
+        $enableDbWrite   = !empty($input['enable_db_write']) ? 1 : 0;
+        $enableWebSearch = !empty($input['enable_web_search']) ? 1 : 0;
 
         $updateData = [
-            'backend_url'     => $backendUrl,
-            'enable_db_write' => $enableDbWrite,
+            'backend_url'       => $backendUrl,
+            'enable_db_write'   => $enableDbWrite,
+            'enable_web_search' => $enableWebSearch,
         ];
 
         if (!empty($input['clear_api_key'])) {
@@ -223,11 +232,41 @@ class PluginGlpiaiConfig extends CommonDBTM
             . '</small>';
         echo '            </div>';
 
+        // Allow Web Search
+        echo '            <div class="mb-3">';
+        echo '              <label class="form-check form-switch">';
+        echo '                <input type="hidden" name="enable_web_search" value="0">';
+        echo '                <input class="form-check-input" type="checkbox" name="enable_web_search" value="1"'
+            . ($config['enable_web_search'] === 1 ? ' checked' : '') . '>';
+        echo '                <span class="form-check-label">'
+            . htmlspecialchars(__('Allow Web Search (GLPI / IT Troubleshooting)', 'glpiai'), ENT_QUOTES, 'UTF-8')
+            . '</span>';
+        echo '              </label>';
+        echo '              <small class="form-hint">'
+            . htmlspecialchars(__('Allows users to toggle DuckDuckGo web search in the chat composer for GLPI/IT documentation and troubleshooting.', 'glpiai'), ENT_QUOTES, 'UTF-8')
+            . '</small>';
+        echo '            </div>';
+
         echo '          </div>';
         echo '          <div class="card-footer text-end">';
         echo '            <button type="submit" name="update" value="1" class="btn btn-primary">';
         echo '              <i class="ti ti-device-floppy me-1"></i>' . htmlspecialchars(__('Save', 'glpiai'), ENT_QUOTES, 'UTF-8');
         echo '            </button>';
+        // Allow Web Search
+        echo '            <div class="mb-3">';
+        echo '              <label class="form-check form-switch">';
+        echo '                <input type="hidden" name="enable_web_search" value="0">';
+        echo '                <input class="form-check-input" type="checkbox" name="enable_web_search" value="1"'
+            . ($config['enable_web_search'] === 1 ? ' checked' : '') . '>';
+        echo '                <span class="form-check-label">'
+            . htmlspecialchars(__('Allow Web Search (GLPI / IT Troubleshooting)', 'glpiai'), ENT_QUOTES, 'UTF-8')
+            . '</span>';
+        echo '              </label>';
+        echo '              <small class="form-hint">'
+            . htmlspecialchars(__('Allows users to toggle DuckDuckGo web search in the chat composer for GLPI/IT documentation and troubleshooting.', 'glpiai'), ENT_QUOTES, 'UTF-8')
+            . '</small>';
+        echo '            </div>';
+
         echo '          </div>';
         Html::closeForm();
         echo '      </div>';

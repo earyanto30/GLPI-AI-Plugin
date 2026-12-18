@@ -239,3 +239,86 @@ def get_recent_history(conversation_id: str, limit: int = 20) -> list[dict[str, 
             (conversation_id, cap),
         ).fetchall()
         return [{"role": r["role"], "content": r["content"]} for r in rows]
+
+
+def get_recent_history_before(conversation_id: str, before_message_id: int, limit: int = 20) -> list[dict[str, str]]:
+    cap = max(1, min(int(limit), 50))
+    with _get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT role, content FROM (
+                SELECT id, role, content
+                FROM messages
+                WHERE conversation_id = ? AND id < ?
+                ORDER BY id DESC
+                LIMIT ?
+            ) sub ORDER BY id ASC
+            """,
+            (conversation_id, int(before_message_id), cap),
+        ).fetchall()
+        return [{"role": r["role"], "content": r["content"]} for r in rows]
+
+
+def prepare_retry(conversation_id: str, user_id: int) -> dict[str, Any] | None:
+    with _get_conn() as conn:
+        conv = conn.execute(
+            "SELECT id FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, int(user_id)),
+        ).fetchone()
+        if not conv:
+            return None
+
+        last_msg = conn.execute(
+            "SELECT id, role FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1",
+            (conversation_id,),
+        ).fetchone()
+        if last_msg and last_msg["role"] == "assistant":
+            conn.execute("DELETE FROM messages WHERE id = ?", (last_msg["id"],))
+
+        user_msg = conn.execute(
+            "SELECT id, role, content, attachments_json FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1",
+            (conversation_id,),
+        ).fetchone()
+        if not user_msg or user_msg["role"] != "user":
+            return None
+
+        raw_att = user_msg["attachments_json"]
+        attachments = json.loads(raw_att) if raw_att else []
+        return {
+            "id": user_msg["id"],
+            "content": user_msg["content"],
+            "attachments": attachments,
+        }
+
+
+def prepare_edit(conversation_id: str, user_id: int, message_id: int, new_content: str) -> dict[str, Any] | None:
+    now = _now_iso()
+    with _get_conn() as conn:
+        conv = conn.execute(
+            "SELECT id FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, int(user_id)),
+        ).fetchone()
+        if not conv:
+            return None
+
+        user_msg = conn.execute(
+            "SELECT id, role, attachments_json FROM messages WHERE id = ? AND conversation_id = ?",
+            (int(message_id), conversation_id),
+        ).fetchone()
+        if not user_msg or user_msg["role"] != "user":
+            return None
+
+        conn.execute("UPDATE messages SET content = ? WHERE id = ?", (new_content, int(message_id)))
+        conn.execute(
+            "DELETE FROM messages WHERE conversation_id = ? AND id > ?",
+            (conversation_id, int(message_id)),
+        )
+        conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conversation_id))
+
+        raw_att = user_msg["attachments_json"]
+        attachments = json.loads(raw_att) if raw_att else []
+        return {
+            "id": user_msg["id"],
+            "content": new_content,
+            "attachments": attachments,
+        }
