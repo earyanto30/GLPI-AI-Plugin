@@ -292,6 +292,8 @@ def manage_custom_asset(
     name: str | None = None,
     serial: str | None = None,
     otherserial: str | None = None,
+    assets_assetmodels_id: int | None = None,
+    assets_assettypes_id: int | None = None,
     states_id: int | None = None,
     locations_id: int | None = None,
     manufacturers_id: int | None = None,
@@ -307,11 +309,13 @@ def manage_custom_asset(
             return {"error": "definition_id and name are required for action='create'."}
         _, new_id = db.execute(
             "INSERT INTO glpi_assets_assets "
-            "(assets_assetdefinitions_id, name, serial, otherserial, states_id, locations_id, "
+            "(assets_assetdefinitions_id, assets_assetmodels_id, assets_assettypes_id, name, serial, otherserial, states_id, locations_id, "
             "manufacturers_id, users_id, users_id_tech, entities_id, comment, is_deleted, is_template, date_creation, date_mod) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())",
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())",
             (
                 int(definition_id),
+                int(assets_assetmodels_id or 0),
+                int(assets_assettypes_id or 0),
                 name.strip(),
                 serial.strip() if serial is not None else None,
                 otherserial.strip() if otherserial is not None else None,
@@ -335,6 +339,8 @@ def manage_custom_asset(
             "name": name.strip() if name is not None else None,
             "serial": serial.strip() if serial is not None else None,
             "otherserial": otherserial.strip() if otherserial is not None else None,
+            "assets_assetmodels_id": int(assets_assetmodels_id) if assets_assetmodels_id is not None else None,
+            "assets_assettypes_id": int(assets_assettypes_id) if assets_assettypes_id is not None else None,
             "states_id": int(states_id) if states_id is not None else None,
             "locations_id": int(locations_id) if locations_id is not None else None,
             "manufacturers_id": int(manufacturers_id) if manufacturers_id is not None else None,
@@ -492,6 +498,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "name": {"type": "string"},
                     "serial": {"type": "string"},
                     "otherserial": {"type": "string"},
+                    "assets_assetmodels_id": {"type": "integer"},
+                    "assets_assettypes_id": {"type": "integer"},
                     "states_id": {"type": "integer"},
                     "locations_id": {"type": "integer"},
                     "manufacturers_id": {"type": "integer"},

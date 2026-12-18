@@ -312,7 +312,29 @@ METADATA_TABLES = {
     "clustertypes": ("glpi_clustertypes", "id, name"),
     "appliancetypes": ("glpi_appliancetypes", "id, name"),
     "applianceenvironments": ("glpi_applianceenvironments", "id, name"),
+    "peripheralmodels": ("glpi_peripheralmodels", "id, name, product_number"),
+    "rackmodels": ("glpi_rackmodels", "id, name, product_number"),
+    "racktypes": ("glpi_racktypes", "id, name"),
+    "pdumodels": ("glpi_pdumodels", "id, name, product_number"),
+    "pdutypes": ("glpi_pdutypes", "id, name"),
+    "monitortypes": ("glpi_monitortypes", "id, name"),
+    "socketmodels": ("glpi_socketmodels", "id, name"),
+    "certificatetypes": ("glpi_certificatetypes", "id, name"),
+    "domaintypes": ("glpi_domaintypes", "id, name"),
+    "softwarelicensetypes": ("glpi_softwarelicensetypes", "id, name"),
+    "phonepowersupplies": ("glpi_phonepowersupplies", "id, name"),
+    "assets_assetmodels": ("glpi_assets_assetmodels", "id, assets_assetdefinitions_id, name, product_number"),
+    "assets_assettypes": ("glpi_assets_assettypes", "id, assets_assetdefinitions_id, name"),
 }
+
+_TABLE_COLUMNS_CACHE: dict[str, set[str]] = {}
+
+
+def _get_table_columns(table: str) -> set[str]:
+    if table not in _TABLE_COLUMNS_CACHE:
+        rows = db.query_all(f"SHOW COLUMNS FROM {table}")
+        _TABLE_COLUMNS_CACHE[table] = {str(r["Field"]) for r in rows}
+    return _TABLE_COLUMNS_CACHE[table]
 
 
 def _build_asset_select(meta: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -1048,6 +1070,112 @@ def delete_or_restore_asset(
     return {"ok": True, "action": act, "asset_type": key, "asset_id": aid}
 
 
+def manage_asset_metadata(
+    kind: str,
+    action: str,
+    item_id: int | None = None,
+    name: str | None = None,
+    comment: str | None = None,
+    product_number: str | None = None,
+    weight: int | None = None,
+    required_units: int | None = None,
+    depth: float | None = None,
+    power_connections: int | None = None,
+    power_consumption: int | None = None,
+    max_power: int | None = None,
+    is_half_rack: int | None = None,
+    is_rackable: int | None = None,
+    assets_assetdefinitions_id: int | None = None,
+    building: str | None = None,
+    room: str | None = None,
+    entities_id: int | None = None,
+    **_kwargs: Any,
+) -> dict[str, Any]:
+    key = kind.lower().strip()
+    meta = METADATA_TABLES.get(key)
+    if not meta:
+        return {"error": f"Unsupported kind '{kind}'."}
+    table, _ = meta
+    act = action.lower().strip()
+    valid_cols = _get_table_columns(table)
+
+    candidate_fields: dict[str, Any] = {
+        "name": name.strip() if name is not None else None,
+        "comment": comment.strip() if comment is not None else None,
+        "product_number": product_number.strip() if product_number is not None else None,
+        "weight": int(weight) if weight is not None else None,
+        "required_units": int(required_units) if required_units is not None else None,
+        "depth": float(depth) if depth is not None else None,
+        "power_connections": int(power_connections) if power_connections is not None else None,
+        "power_consumption": int(power_consumption) if power_consumption is not None else None,
+        "max_power": int(max_power) if max_power is not None else None,
+        "is_half_rack": int(is_half_rack) if is_half_rack is not None else None,
+        "is_rackable": int(is_rackable) if is_rackable is not None else None,
+        "assets_assetdefinitions_id": int(assets_assetdefinitions_id) if assets_assetdefinitions_id is not None else None,
+        "building": building.strip() if building is not None else None,
+        "room": room.strip() if room is not None else None,
+        "entities_id": int(entities_id) if entities_id is not None else None,
+    }
+
+    if act == "create":
+        if not name or not name.strip():
+            return {"error": "name is required for action='create'."}
+        if table in ("glpi_assets_assetmodels", "glpi_assets_assettypes") and assets_assetdefinitions_id is None:
+            return {"error": f"assets_assetdefinitions_id is required for kind='{key}'."}
+
+        cols: list[str] = []
+        vals: list[Any] = []
+        placeholders: list[str] = []
+        for col, val in candidate_fields.items():
+            if val is not None and col in valid_cols:
+                cols.append(col)
+                vals.append(val)
+                placeholders.append("%s")
+        if "completename" in valid_cols and "completename" not in cols:
+            cols.append("completename")
+            vals.append(name.strip())
+            placeholders.append("%s")
+        if "date_creation" in valid_cols:
+            cols.append("date_creation")
+            placeholders.append("NOW()")
+        if "date_mod" in valid_cols:
+            cols.append("date_mod")
+            placeholders.append("NOW()")
+
+        _, new_id = db.execute(
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(placeholders)})",
+            vals,
+        )
+        return {"created": True, "kind": key, "id": new_id, "name": name.strip()}
+
+    if item_id is None:
+        return {"error": "item_id is required."}
+    iid = int(item_id)
+
+    if act == "update":
+        sets: list[str] = []
+        params: list[Any] = []
+        for col, val in candidate_fields.items():
+            if val is not None and col in valid_cols:
+                sets.append(f"{col} = %s")
+                params.append(val)
+        if not sets:
+            return {"error": "No valid fields provided to update."}
+        if "date_mod" in valid_cols:
+            sets.append("date_mod = NOW()")
+        params.append(iid)
+        rc, _ = db.execute(f"UPDATE {table} SET {', '.join(sets)} WHERE id = %s", params)
+        if rc == 0:
+            return {"error": f"{key} #{iid} not found."}
+        return {"updated": True, "kind": key, "id": iid}
+
+    if act == "delete":
+        rc, _ = db.execute(f"DELETE FROM {table} WHERE id = %s", (iid,))
+        return {"deleted": rc > 0, "kind": key, "id": iid}
+
+    return {"error": f"Unsupported action '{action}'. Choose 'create', 'update', or 'delete'."}
+
+
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -1273,6 +1401,37 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "manage_asset_metadata",
+            "description": "Create, update, or delete GLPI asset models, types, manufacturers, locations, or states.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": sorted(METADATA_TABLES.keys())},
+                    "action": {"type": "string", "enum": ["create", "update", "delete"]},
+                    "item_id": {"type": "integer"},
+                    "name": {"type": "string"},
+                    "comment": {"type": "string"},
+                    "product_number": {"type": "string"},
+                    "weight": {"type": "integer"},
+                    "required_units": {"type": "integer"},
+                    "depth": {"type": "number"},
+                    "power_connections": {"type": "integer"},
+                    "power_consumption": {"type": "integer"},
+                    "max_power": {"type": "integer"},
+                    "is_half_rack": {"type": "integer"},
+                    "is_rackable": {"type": "integer"},
+                    "assets_assetdefinitions_id": {"type": "integer"},
+                    "building": {"type": "string"},
+                    "room": {"type": "string"},
+                    "entities_id": {"type": "integer"},
+                },
+                "required": ["kind", "action"],
+            },
+        },
+    },
 ]
 
 HANDLERS = {
@@ -1280,6 +1439,7 @@ HANDLERS = {
     "get_asset": get_asset,
     "get_asset_summary": get_asset_summary,
     "list_asset_metadata": list_asset_metadata,
+    "manage_asset_metadata": manage_asset_metadata,
     "search_by_ip_or_mac": search_by_ip_or_mac,
     "get_installed_software": get_installed_software,
     "get_low_disk_assets": get_low_disk_assets,
@@ -1290,4 +1450,4 @@ HANDLERS = {
     "delete_or_restore_asset": delete_or_restore_asset,
 }
 
-WRITE_TOOLS = {"create_asset", "update_asset", "delete_or_restore_asset", "assign_software_license"}
+WRITE_TOOLS = {"create_asset", "update_asset", "delete_or_restore_asset", "assign_software_license", "manage_asset_metadata"}
