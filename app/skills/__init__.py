@@ -1,8 +1,8 @@
 from typing import Any, Callable
 
-from app.skills import assets, assets_extra, documents, itil, management, projects, sql, tickets, users, websearch
+from app.skills import assets, assets_extra, documents, itil, management, projects, sql, tickets, tickets_extra, users, websearch
 
-_MODULES = [tickets, assets, assets_extra, users, sql, documents, itil, projects, management, websearch]
+_MODULES = [tickets, tickets_extra, assets, assets_extra, users, sql, documents, itil, projects, management, websearch]
 
 ALL_TOOL_DEFINITIONS: list[dict[str, Any]] = []
 ALL_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {}

@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 from app import db
@@ -279,6 +280,13 @@ def get_ticket(ticket_id: int, **_kwargs: Any) -> dict[str, Any]:
         "FROM glpi_ticketsatisfactions WHERE tickets_id = %s",
         (tid,),
     )
+    linked_contracts = db.query_all(
+        "SELECT tc.id, tc.contracts_id, c.name, c.num, c.begin_date, c.duration "
+        "FROM glpi_tickets_contracts tc "
+        "INNER JOIN glpi_contracts c ON c.id = tc.contracts_id "
+        "WHERE tc.tickets_id = %s AND c.is_deleted = 0",
+        (tid,),
+    )
 
     return {
         "ticket": _enrich_ticket(ticket),
@@ -286,6 +294,7 @@ def get_ticket(ticket_id: int, **_kwargs: Any) -> dict[str, Any]:
         "groups": groups,
         "suppliers": suppliers,
         "linked_items": linked_items,
+        "linked_contracts": linked_contracts,
         "documents": documents,
         "followups": followups,
         "tasks": tasks,
@@ -329,7 +338,23 @@ def list_ticket_metadata(
 
 
 def _sync_ticket_delay_stats(ticket_id: int, new_status: int | None = None, mark_taken: bool = False) -> None:
-    """Compute GLPI takeintoaccount_delay_stat, solve_delay_stat, and close_delay_stat in seconds."""
+    """Compute GLPI takeintoaccount_delay_stat, solve_delay_stat, close_delay_stat, and waiting_duration in seconds."""
+    if new_status == 4:
+        db.execute(
+            "UPDATE glpi_tickets SET begin_waiting_date = COALESCE(begin_waiting_date, NOW()) WHERE id = %s",
+            (ticket_id,),
+        )
+    elif new_status is not None and new_status != 4:
+        db.execute(
+            "UPDATE glpi_tickets SET "
+            "waiting_duration = waiting_duration + CASE WHEN begin_waiting_date IS NOT NULL "
+            "THEN GREATEST(0, TIMESTAMPDIFF(SECOND, begin_waiting_date, NOW())) ELSE 0 END, "
+            "sla_waiting_duration = sla_waiting_duration + CASE WHEN begin_waiting_date IS NOT NULL "
+            "THEN GREATEST(0, TIMESTAMPDIFF(SECOND, begin_waiting_date, NOW())) ELSE 0 END, "
+            "begin_waiting_date = NULL "
+            "WHERE id = %s",
+            (ticket_id,),
+        )
     if mark_taken or (new_status is not None and new_status in (2, 3, 4, 5, 6)):
         db.execute(
             "UPDATE glpi_tickets SET "
@@ -394,6 +419,59 @@ def _link_actor_supplier(ticket_id: int, supplier_id: int, actor_type: int) -> N
         )
 
 
+def _compute_sla_deadline(base_dt: datetime, number_time: int, definition_time: str | None) -> str:
+    unit = (definition_time or "hour").lower().strip()
+    n = int(number_time or 0)
+    if unit == "minute":
+        delta = timedelta(minutes=n)
+    elif unit == "day":
+        delta = timedelta(days=n)
+    else:
+        delta = timedelta(hours=n)
+    return (base_dt + delta).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _resolve_sla_defaults(
+    priority: int,
+    slas_id_tto: int,
+    slas_id_ttr: int,
+    time_to_own: str | None,
+    time_to_resolve: str | None,
+    open_date: str | None,
+) -> tuple[int, int, str | None, str | None]:
+    prio_label = {5: "Critical", 4: "High", 3: "Medium", 2: "Low", 1: "Very Low"}.get(int(priority), "Medium")
+    base_dt = datetime.now()
+    if open_date:
+        try:
+            base_dt = datetime.strptime(open_date[:19], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            pass
+
+    tto_id = int(slas_id_tto or 0)
+    ttr_id = int(slas_id_ttr or 0)
+    tto_row = (
+        db.query_one("SELECT id, number_time, definition_time FROM glpi_slas WHERE id = %s", (tto_id,))
+        if tto_id > 0
+        else db.query_one("SELECT id, number_time, definition_time FROM glpi_slas WHERE type = 1 AND name LIKE %s LIMIT 1", (f"%{prio_label}%",))
+    )
+    if tto_row:
+        tto_id = int(tto_row["id"])
+        if time_to_own is None:
+            time_to_own = _compute_sla_deadline(base_dt, int(tto_row["number_time"]), tto_row.get("definition_time"))
+
+    ttr_row = (
+        db.query_one("SELECT id, number_time, definition_time FROM glpi_slas WHERE id = %s", (ttr_id,))
+        if ttr_id > 0
+        else db.query_one("SELECT id, number_time, definition_time FROM glpi_slas WHERE type = 0 AND name LIKE %s LIMIT 1", (f"%{prio_label}%",))
+    )
+    if ttr_row:
+        ttr_id = int(ttr_row["id"])
+        if time_to_resolve is None:
+            time_to_resolve = _compute_sla_deadline(base_dt, int(ttr_row["number_time"]), ttr_row.get("definition_time"))
+
+    return tto_id, ttr_id, time_to_own, time_to_resolve
+
+
 def create_ticket(
     name: str,
     content: str,
@@ -412,6 +490,8 @@ def create_ticket(
     time_to_resolve: str | None = None,
     time_to_own: str | None = None,
     externalid: str | None = None,
+    date: str | None = None,
+    tickettemplates_id: int = 0,
     requester_user_ids: list[int] | None = None,
     assigned_user_ids: list[int] | None = None,
     observer_user_ids: list[int] | None = None,
@@ -428,14 +508,17 @@ def create_ticket(
     computed_priority = int(priority) if priority is not None else _compute_priority(urgency, impact)
     has_assignees = bool(assigned_user_ids or assigned_group_ids or assigned_supplier_ids)
     initial_status = int(status) if status is not None else (2 if has_assignees else 1)
+    slas_id_tto, slas_id_ttr, time_to_own, time_to_resolve = _resolve_sla_defaults(
+        computed_priority, slas_id_tto, slas_id_ttr, time_to_own, time_to_resolve, date
+    )
 
     _, ticket_id = db.execute(
         "INSERT INTO glpi_tickets "
         "(entities_id, name, content, status, urgency, impact, priority, type, "
         "itilcategories_id, requesttypes_id, locations_id, global_validation, "
-        "slas_id_ttr, slas_id_tto, time_to_resolve, time_to_own, externalid, "
+        "slas_id_ttr, slas_id_tto, time_to_resolve, time_to_own, externalid, tickettemplates_id, "
         "users_id_recipient, users_id_lastupdater, date, date_creation, date_mod, is_deleted) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW(), NOW(), 0)",
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, COALESCE(%s, NOW()), NOW(), NOW(), 0)",
         (
             int(entities_id),
             name.strip(),
@@ -454,8 +537,10 @@ def create_ticket(
             time_to_resolve,
             time_to_own,
             externalid,
+            int(tickettemplates_id),
             uid,
             uid,
+            date,
         ),
     )
 
@@ -499,6 +584,10 @@ def create_ticket(
         "status": initial_status,
         "status_label": STATUS_MAP.get(initial_status, str(initial_status)),
         "priority": computed_priority,
+        "slas_id_tto": slas_id_tto,
+        "slas_id_ttr": slas_id_ttr,
+        "time_to_own": time_to_own,
+        "time_to_resolve": time_to_resolve,
         "attached_document_ids": attached_docs,
     }
 
@@ -522,6 +611,8 @@ def update_ticket(
     time_to_resolve: str | None = None,
     time_to_own: str | None = None,
     externalid: str | None = None,
+    date: str | None = None,
+    tickettemplates_id: int | None = None,
     context: dict[str, Any] | None = None,
     **_kwargs: Any,
 ) -> dict[str, Any]:
@@ -593,6 +684,12 @@ def update_ticket(
     if externalid is not None:
         sets.append("externalid = %s")
         params.append(externalid)
+    if date is not None:
+        sets.append("date = %s")
+        params.append(date)
+    if tickettemplates_id is not None:
+        sets.append("tickettemplates_id = %s")
+        params.append(int(tickettemplates_id))
 
     if not sets:
         return {"error": "No fields provided to update."}
@@ -1135,6 +1232,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         },
                     },
                     "document_ids": {"type": "array", "items": {"type": "integer"}},
+                    "date": {"type": "string"},
+                    "tickettemplates_id": {"type": "integer"},
                 },
                 "required": ["name", "content"],
             },
@@ -1166,6 +1265,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "time_to_resolve": {"type": "string"},
                     "time_to_own": {"type": "string"},
                     "externalid": {"type": "string"},
+                    "date": {"type": "string"},
+                    "tickettemplates_id": {"type": "integer"},
                 },
                 "required": ["ticket_id"],
             },
